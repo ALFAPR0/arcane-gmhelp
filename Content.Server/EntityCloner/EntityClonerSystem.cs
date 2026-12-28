@@ -37,9 +37,7 @@ public sealed class EntityClonerSystem : EntitySystem
             return;
 
         // Карты, сетки и сущности с разумом (игроки/мобы) не клонируем.
-        if (HasComp<MapComponent>(target)
-            || HasComp<MapGridComponent>(target)
-            || HasComp<MindContainerComponent>(target))
+        if (IsCloneRestricted(target))
         {
             _popup.PopupEntity("Это нельзя клонировать.", ent.Owner, args.User);
             return;
@@ -65,7 +63,20 @@ public sealed class EntityClonerSystem : EntitySystem
             QueueDel(ent.Owner);
     }
 
-    private bool TryClone(EntityUid target, out EntityUid clone)
+    /// <summary>
+    /// Запрещено ли клонировать сущность: карты, сетки и сущности с разумом (игроки/мобы).
+    /// </summary>
+    public bool IsCloneRestricted(EntityUid target)
+    {
+        return HasComp<MapComponent>(target)
+            || HasComp<MapGridComponent>(target)
+            || HasComp<MindContainerComponent>(target);
+    }
+
+    /// <summary>
+    /// Сериализует сущность и загружает её копию в null-space. Клон получает новый EntityUid.
+    /// </summary>
+    public bool TryClone(EntityUid target, out EntityUid clone)
     {
         clone = EntityUid.Invalid;
 
