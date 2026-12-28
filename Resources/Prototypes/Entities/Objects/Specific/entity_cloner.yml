@@ -1,7 +1,8 @@
 - type: entity
   parent: BaseItem
   id: EntityCloner
-  name: "[ADMIN] Клонирующее устройство"
+  name: дубликатор
+  suffix: ADMIN
   description: Копирует любой предмет вместе со всеми компонентами и настройками. Примените на нужной вещи.
   components:
   - type: Sprite
