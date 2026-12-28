@@ -1,9 +1,9 @@
 - type: entity
-  parent: BaseItem
+  parent: [BaseItem]
   id: EntityCloner
-  name: дубликатор
+  name: entity cloner
   suffix: ADMIN
-  description: Копирует любой предмет вместе со всеми компонентами и настройками. Примените на нужной вещи.
+  description: Copies an item along with all of its components and settings. Use it on the item you want to duplicate.
   components:
   - type: Sprite
     sprite: Objects/Tools/hand_labeler.rsi

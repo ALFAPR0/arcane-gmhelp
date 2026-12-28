@@ -5,6 +5,8 @@ using Content.Server.EntityCloner.Components;
 using Content.Shared.Interaction;
 using Content.Shared.Mind.Components;
 using Content.Shared.Popups;
+using Content.Shared.Timing.Components;
+using Content.Shared.Timing.Systems;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map.Components;
@@ -13,13 +15,15 @@ namespace Content.Server.EntityCloner;
 
 /// <summary>
 /// Клонирует предмет через сериализацию сущности в YAML и загрузку как новой сущности.
-/// Переносятся все компоненты, включая добавленные в рантайме, и изменённые [DataField]-поля.
+/// Переносятся сериализуемые компоненты, включая добавленные в рантайме, и изменённые поля с [DataField].
+/// Компоненты, исключённые из YAML через [UnsavedComponent], не сохраняются.
 /// </summary>
-public sealed class EntityClonerSystem : EntitySystem
+public sealed partial class EntityClonerSystem : EntitySystem
 {
-    [Dependency] private readonly MapLoaderSystem _mapLoader = default!;
-    [Dependency] private readonly SharedPopupSystem _popup = default!;
-    [Dependency] private readonly SharedTransformSystem _transform = default!;
+    [Dependency] private MapLoaderSystem _mapLoader = default!;
+    [Dependency] private SharedPopupSystem _popup = default!;
+    [Dependency] private SharedTransformSystem _transform = default!;
+    [Dependency] private UseDelaySystem _useDelay = default!;
 
     public override void Initialize()
     {
@@ -36,16 +40,19 @@ public sealed class EntityClonerSystem : EntitySystem
         if (target == ent.Owner)
             return;
 
+        if (TryComp(ent.Owner, out UseDelayComponent? useDelay) && _useDelay.IsDelayed((ent.Owner, useDelay)))
+            return;
+
         // Карты, сетки и сущности с разумом (игроки/мобы) не клонируем.
         if (IsCloneRestricted(target))
         {
-            _popup.PopupEntity("Это нельзя клонировать.", ent.Owner, args.User);
+            _popup.PopupEntity(Loc.GetString("entity-cloner-popup-restricted"), ent.Owner, args.User);
             return;
         }
 
         if (!TryClone(target, out var clone))
         {
-            _popup.PopupEntity("Не удалось склонировать предмет.", ent.Owner, args.User);
+            _popup.PopupEntity(Loc.GetString("entity-cloner-popup-failed"), ent.Owner, args.User);
             return;
         }
 
@@ -54,7 +61,10 @@ public sealed class EntityClonerSystem : EntitySystem
         _transform.SetCoordinates(clone, coords);
 
         args.Handled = true;
-        _popup.PopupEntity("Предмет склонирован.", clone, args.User);
+        _popup.PopupEntity(Loc.GetString("entity-cloner-popup-success"), clone, args.User);
+
+        if (useDelay != null)
+            _useDelay.TryResetDelay((ent.Owner, useDelay));
 
         if (ent.Comp.DeleteOriginal)
             QueueDel(target);

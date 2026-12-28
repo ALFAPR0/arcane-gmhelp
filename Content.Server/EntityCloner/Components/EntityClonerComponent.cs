@@ -9,11 +9,15 @@ namespace Content.Server.EntityCloner.Components;
 [RegisterComponent]
 public sealed partial class EntityClonerComponent : Component
 {
-    /// <summary>Удалить исходный предмет после успешного клонирования.</summary>
+    /// <summary>
+    /// Удалить исходный предмет после успешного клонирования.
+    /// </summary>
     [DataField]
     public bool DeleteOriginal;
 
-    /// <summary>Удалить сам копир после использования.</summary>
+    /// <summary>
+    /// Удалить сам копир после использования.
+    /// </summary>
     [DataField]
     public bool DeleteSelf;
 }
