@@ -1,0 +1,51 @@
+# Entity Cloner для Space Station 14 (Arcane / Trauma fork)
+
+Предмет `EntityCloner` («клонирующее устройство»): при использовании на другом предмете создаёт его полную копию с новым `EntityUid`.
+
+Клонирование идёт через встроенную сериализацию сущности RobustToolbox: цель вместе с дочерними сущностями (содержимым контейнеров) сохраняется в YAML в памяти и загружается как новая сущность. Поэтому переносятся все компоненты, включая добавленные в рантайме (например, через VV), и изменённые `[DataField]`-поля.
+
+## Важно
+
+Одного `loadprototype` недостаточно: команда загружает только YAML-прототипы и не добавляет C#-код. Чтобы предмет работал, сервер должен быть собран с файлами из `Content.Server/EntityCloner/`.
+
+## Состав
+
+| Путь | Что это |
+| --- | --- |
+| `Content.Server/EntityCloner/Components/EntityClonerComponent.cs` | компонент `EntityCloner` (`deleteOriginal`, `deleteSelf`) |
+| `Content.Server/EntityCloner/EntityClonerSystem.cs` | серверная система клонирования |
+| `Resources/Prototypes/Entities/Objects/Specific/entity_cloner.yml` | прототип предмета `EntityCloner` |
+
+## Установка в форк Arcane / Trauma
+
+Файлы уже лежат в форке по нужным путям — достаточно пересобрать сервер. Клиентскую часть менять не нужно: клиент игнорирует неизвестный ему серверный компонент `EntityCloner`.
+
+API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietToolbox`, коммит сабмодуля `ac81628b9be0f6656d3abb6f744ebf391bfff059`, 28.12.2026): используются `MapLoaderSystem.TrySaveEntity` / `TryLoadEntity`, `SharedTransformSystem.GetMoverCoordinates` / `SetCoordinates`.
+
+## Загрузка прототипа через `loadprototype` (для ГМ)
+
+Нужна уже собранная сборка сервера с C#-кодом выше.
+
+1. В консоли клиента (клавиша `` ` ` / `~`) выполнить `loadprototype` без аргументов.
+2. В открывшемся окне выбрать `Resources/Prototypes/Entities/Objects/Specific/entity_cloner.yml`.
+3. Сервер загрузит прототип и разошлёт его всем клиентам; в логе будет `Loaded adminbus prototype data.`
+4. Выдать предмет через админ-меню спавна (`EntityCloner`) и применить на нужном предмете.
+
+Прототипы, загруженные через `loadprototype`, живут до перезапуска сервера. Спрайт используется стоковый (`Objects/Tools/hand_labeler.rsi`), поэтому загружать ресурсы не нужно.
+
+## Настройки
+
+В `entity_cloner.yml` в блок `EntityCloner` можно добавить:
+
+```yaml
+  - type: EntityCloner
+    deleteOriginal: true   # удалить исходный предмет после клонирования
+    deleteSelf: true       # удалить сам копир после использования
+```
+
+## Ограничения
+
+- Не клонируются карты, сетки и сущности с `MindContainerComponent` (игроки/мобы).
+- Не переносятся поля, не участвующие в сериализации (обычные приватные поля без `[DataField]`), и ссылки на внешние сущности (сети, провода и т.п.) — как при сохранении карты.
+- Клон всегда получает новый `EntityUid`; prototype-ID остаётся как у оригинала.
+- Спрайт `hand_labeler.rsi` — временная заглушка; для своего спрайта добавьте `.rsi` в `Resources/Textures` и поменяйте `Sprite`/`Item`.
