@@ -1,0 +1,15 @@
+- type: entity
+  parent: BaseItem
+  id: EntityCloner
+  name: клонирующее устройство
+  description: Копирует любой предмет вместе со всеми компонентами и настройками. Примените на нужной вещи.
+  components:
+  - type: Sprite
+    sprite: Objects/Tools/hand_labeler.rsi
+    state: hand_labeler
+  - type: Item
+    sprite: Objects/Tools/hand_labeler.rsi
+    storedRotation: -90
+  - type: EntityCloner
+  - type: UseDelay
+    delay: 1.0
