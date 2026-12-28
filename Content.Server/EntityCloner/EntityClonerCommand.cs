@@ -2,27 +2,26 @@ using Content.Server.Administration;
 using Content.Shared.Administration;
 using Robust.Shared.Console;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Prototypes;
 
 namespace Content.Server.EntityCloner;
 
 /// <summary>
-/// Админ-команда: без аргументов создаёт клонирующее устройство, с UID — клонирует сущность.
+/// Админ-команда: клонирует сущность по UID рядом с персонажем.
+/// Называется cloneitem, потому что команда clone в Arcane уже занята Toolshed-командой клонирования гуманоидов.
 /// </summary>
 [AdminCommand(AdminFlags.Spawn)]
 public sealed class EntityClonerCommand : IConsoleCommand
 {
     [Dependency] private readonly IEntityManager _entities = default!;
-    [Dependency] private readonly IPrototypeManager _prototypes = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
 
-    public string Command => "entitycloner";
-    public string Description => "Создаёт клонирующее устройство или клонирует сущность по UID.";
-    public string Help => "Использование: entitycloner — создать устройство; entitycloner <uid> — клонировать сущность.";
+    public string Command => "cloneitem";
+    public string Description => "Клонирует сущность по UID рядом с вами.";
+    public string Help => "Использование: cloneitem <uid> — клонировать сущность с указанным UID.";
 
     public void Execute(IConsoleShell shell, string argStr, string[] args)
     {
-        if (args.Length > 1)
+        if (args.Length != 1)
         {
             shell.WriteError(Help);
             return;
@@ -31,21 +30,6 @@ public sealed class EntityClonerCommand : IConsoleCommand
         if (shell.Player?.AttachedEntity is not { } player)
         {
             shell.WriteError("Команду можно выполнить только от лица персонажа.");
-            return;
-        }
-
-        var coords = _transform.GetMoverCoordinates(player);
-
-        if (args.Length == 0)
-        {
-            if (!_prototypes.HasIndex<EntityPrototype>("EntityCloner"))
-            {
-                shell.WriteError("Прототип EntityCloner не загружен на сервере.");
-                return;
-            }
-
-            var cloner = _entities.Spawn("EntityCloner", coords);
-            shell.WriteLine($"Клонирующее устройство создано (UID: {_entities.GetNetEntity(cloner)}).");
             return;
         }
 
@@ -76,7 +60,7 @@ public sealed class EntityClonerCommand : IConsoleCommand
             return;
         }
 
-        _transform.SetCoordinates(clone, coords);
+        _transform.SetCoordinates(clone, _transform.GetMoverCoordinates(player));
         shell.WriteLine($"Сущность склонирована (UID клона: {_entities.GetNetEntity(clone)}).");
     }
 }
