@@ -1,3 +1,4 @@
+entity-cloner-popup-no-permission = You don't have permission to use this.
 entity-cloner-popup-restricted = That can't be cloned.
 entity-cloner-popup-failed = Failed to clone the item.
 entity-cloner-popup-success = Item cloned.

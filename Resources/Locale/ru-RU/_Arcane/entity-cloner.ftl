@@ -1,3 +1,4 @@
+entity-cloner-popup-no-permission = У вас нет прав на использование дубликатора.
 entity-cloner-popup-restricted = Это нельзя клонировать.
 entity-cloner-popup-failed = Не удалось склонировать предмет.
 entity-cloner-popup-success = Предмет склонирован.

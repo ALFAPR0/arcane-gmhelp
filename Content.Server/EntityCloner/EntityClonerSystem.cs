@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using Content.Server.Administration.Managers;
 using Content.Server.EntityCloner.Components;
+using Content.Shared.Administration;
 using Content.Shared.Interaction;
 using Content.Shared.Mind.Components;
 using Content.Shared.Popups;
@@ -20,6 +23,7 @@ namespace Content.Server.EntityCloner;
 /// </summary>
 public sealed partial class EntityClonerSystem : EntitySystem
 {
+    [Dependency] private IAdminManager _adminManager = default!;
     [Dependency] private MapLoaderSystem _mapLoader = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
@@ -39,6 +43,12 @@ public sealed partial class EntityClonerSystem : EntitySystem
 
         if (target == ent.Owner)
             return;
+
+        if (!_adminManager.HasAdminFlag(args.User, AdminFlags.Spawn))
+        {
+            _popup.PopupEntity(Loc.GetString("entity-cloner-popup-no-permission"), ent.Owner, args.User);
+            return;
+        }
 
         if (TryComp(ent.Owner, out UseDelayComponent? useDelay) && _useDelay.IsDelayed((ent.Owner, useDelay)))
             return;
@@ -75,12 +85,33 @@ public sealed partial class EntityClonerSystem : EntitySystem
 
     /// <summary>
     /// Запрещено ли клонировать сущность: карты, сетки и сущности с разумом (игроки/мобы).
+    /// Проверяются также все вложенные потомки, которые сериализуются вместе с целью.
     /// </summary>
     public bool IsCloneRestricted(EntityUid target)
     {
-        return HasComp<MapComponent>(target)
-            || HasComp<MapGridComponent>(target)
-            || HasComp<MindContainerComponent>(target);
+        var pending = new Stack<EntityUid>();
+        pending.Push(target);
+
+        while (pending.Count > 0)
+        {
+            var uid = pending.Pop();
+
+            if (HasComp<MapComponent>(uid)
+                || HasComp<MapGridComponent>(uid)
+                || HasComp<MindContainerComponent>(uid))
+            {
+                return true;
+            }
+
+            if (!TryComp(uid, out TransformComponent? xform))
+                continue;
+
+            using var children = xform.ChildEnumerator;
+            while (children.MoveNext(out var child))
+                pending.Push(child);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -106,10 +137,18 @@ public sealed partial class EntityClonerSystem : EntitySystem
         }
 
         using var reader = new StringReader(yaml);
-        if (!_mapLoader.TryLoadEntity(reader, "EntityCloner", out var loaded) || loaded is not { } cloneEnt)
-            return false;
+        try
+        {
+            if (!_mapLoader.TryLoadEntity(reader, "EntityCloner", out var loaded) || loaded is not { } cloneEnt)
+                return false;
 
-        clone = cloneEnt.Owner;
-        return true;
+            clone = cloneEnt.Owner;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"EntityCloner: не удалось загрузить копию {ToPrettyString(target)}: {e}");
+            return false;
+        }
     }
 }

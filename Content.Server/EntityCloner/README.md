@@ -2,6 +2,8 @@
 
 Предмет `EntityCloner` — **«дубликатор»** в игре (русская локализация). В спаун-меню он отображается как **«дубликатор [ADMIN]»**: за это отвечает поле `suffix: ADMIN`, которое движок показывает только в меню спавна и не добавляет к имени в игре.
 
+Использовать предмет и команду могут только администраторы с флагом `Spawn`: взаимодействие с дубликатором проверяет `IAdminManager.HasAdminFlag(user, AdminFlags.Spawn)`, а команда `cloneitem` помечена `[AdminCommand(AdminFlags.Spawn)]`.
+
 При использовании на другом предмете создаёт его полную копию с новым `EntityUid`. Повторное использование ограничено компонентом `UseDelay` (в прототипе 1 секунда): система проверяет задержку и запускает её через `UseDelaySystem` после успешного клонирования.
 
 Клонирование идёт через встроенную сериализацию сущности RobustToolbox: цель вместе с дочерними сущностями (содержимым контейнеров) сохраняется в YAML в памяти и загружается как новая сущность. Поэтому переносятся сериализуемые компоненты, включая добавленные в рантайме (например, через VV), и изменённые поля с `[DataField]`. Компоненты, исключённые из YAML через `[UnsavedComponent]` (например, `SoftCritSlowdownSuppressedComponent`), не сохраняются и в копию не попадают.
@@ -25,7 +27,7 @@
 
 Файлы уже лежат в форке по нужным путям — достаточно пересобрать сервер. Клиентскую часть менять не нужно: клиент игнорирует неизвестный ему серверный компонент `EntityCloner`.
 
-API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietToolbox`, коммит сабмодуля `ac81628b9be0f6656d3abb6f744ebf391bfff059`, 28.12.2026): используются `MapLoaderSystem.TrySaveEntity` / `TryLoadEntity`, `SharedTransformSystem.GetMoverCoordinates` / `SetCoordinates`, `UseDelaySystem.IsDelayed` / `TryResetDelay`, `AdminCommand(AdminFlags.Spawn)`, поле `suffix` у `EntityPrototype`.
+API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietToolbox`, коммит сабмодуля `ac81628b9be0f6656d3abb6f744ebf391bfff059`, 28.12.2026): используются `MapLoaderSystem.TrySaveEntity` / `TryLoadEntity`, `SharedTransformSystem.GetMoverCoordinates` / `SetCoordinates`, `UseDelaySystem.IsDelayed` / `TryResetDelay`, `IAdminManager.HasAdminFlag`, `TransformComponent.ChildEnumerator`, `AdminCommand(AdminFlags.Spawn)`, поле `suffix` у `EntityPrototype`.
 
 ## Локализация
 
@@ -64,7 +66,8 @@ API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietT
 
 ## Ограничения
 
-- Не клонируются карты, сетки и сущности с `MindContainerComponent` (игроки/мобы).
+- Не клонируются карты, сетки и сущности с `MindContainerComponent` (игроки/мобы). Проверка рекурсивная: контейнеры (шкафы, ящики) с такими сущностями внутри тоже клонировать нельзя, так как `TrySaveEntity` сохраняет всё дерево дочерних сущностей.
+- Неудачная загрузка клона перехватывается в `TryClone` и возвращает `false`; загрузчик при ошибках сам удаляет частично созданные сущности.
 - Не переносятся компоненты с `[UnsavedComponent]`, поля, не участвующие в сериализации (обычные приватные поля без `[DataField]`), и ссылки на внешние сущности (сети, провода и т.п.) — как при сохранении карты.
 - Клон всегда получает новый `EntityUid`; prototype-ID остаётся как у оригинала.
 - Спрайт `hand_labeler.rsi` — временная заглушка; для своего спрайта добавьте `.rsi` в `Resources/Textures` и поменяйте `Sprite`/`Item`.
