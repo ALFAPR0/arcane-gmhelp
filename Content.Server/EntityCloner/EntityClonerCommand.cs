@@ -13,7 +13,6 @@ namespace Content.Server.EntityCloner;
 public sealed partial class EntityClonerCommand : IConsoleCommand
 {
     [Dependency] private IEntityManager _entities = default!;
-    [Dependency] private SharedTransformSystem _transform = default!;
 
     public string Command => "cloneitem";
     public string Description => Loc.GetString("cmd-cloneitem-desc");
@@ -60,7 +59,9 @@ public sealed partial class EntityClonerCommand : IConsoleCommand
             return;
         }
 
-        _transform.SetCoordinates(clone, _transform.GetMoverCoordinates(player));
+        // IConsoleCommand создаётся корневым IoC, поэтому EntitySystem получаем через IEntityManager.
+        var transform = _entities.System<SharedTransformSystem>();
+        transform.SetCoordinates(clone, transform.GetMoverCoordinates(player));
         shell.WriteLine(Loc.GetString("entity-cloner-command-success", ("uid", _entities.GetNetEntity(clone))));
     }
 }

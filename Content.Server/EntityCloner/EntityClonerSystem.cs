@@ -10,9 +10,14 @@ using Content.Shared.Mind.Components;
 using Content.Shared.Popups;
 using Content.Shared.Timing.Components;
 using Content.Shared.Timing.Systems;
+using Robust.Shared.EntitySerialization;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
+using Robust.Shared.IoC;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Serialization;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 
 namespace Content.Server.EntityCloner;
 
@@ -24,6 +29,7 @@ namespace Content.Server.EntityCloner;
 public sealed partial class EntityClonerSystem : EntitySystem
 {
     [Dependency] private IAdminManager _adminManager = default!;
+    [Dependency] private IDependencyCollection _dependencies = default!;
     [Dependency] private MapLoaderSystem _mapLoader = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
@@ -124,10 +130,27 @@ public sealed partial class EntityClonerSystem : EntitySystem
         string yaml;
         try
         {
-            using var writer = new StringWriter(CultureInfo.InvariantCulture);
-            if (!_mapLoader.TrySaveEntity(target, writer))
-                return false;
+            // Используем EntitySerializer напрямую, а не MapLoaderSystem.TrySaveEntity:
+            // тот поднимает глобальный BeforeSerializationEvent для всей карты цели,
+            // из-за чего срабатывают хуки сохранения карты и меняют посторонние сущности.
+            var options = SerializationOptions.Default with
+            {
+                Category = FileCategory.Entity,
+            };
 
+            var serializer = new EntitySerializer(_dependencies, options);
+            serializer.SerializeEntityRecursive(target);
+            if (serializer.GetCategory() != FileCategory.Entity)
+            {
+                Log.Error($"EntityCloner: не удалось сериализовать {ToPrettyString(target)} как отдельную сущность");
+                return false;
+            }
+
+            var data = serializer.Write();
+            var document = new YamlDocument(data.ToYaml());
+            var stream = new YamlStream { document };
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            stream.Save(new YamlMappingFix(new Emitter(writer)), false);
             yaml = writer.ToString();
         }
         catch (Exception e)
