@@ -28,6 +28,15 @@ namespace Content.Server.EntityCloner;
 /// </summary>
 public sealed partial class EntityClonerSystem : EntitySystem
 {
+    /// <summary>Предел числа сущностей в клонируемом графе (цель и её Transform-потомки).</summary>
+    public const int MaxCloneEntities = 256;
+
+    /// <summary>Предел глубины вложенности Transform-потомков (корень — уровень 0).</summary>
+    public const int MaxCloneDepth = 32;
+
+    /// <summary>Предел размера YAML-представления клона в символах.</summary>
+    public const int MaxCloneYamlChars = 1024 * 1024;
+
     [Dependency] private IAdminManager _adminManager = default!;
     [Dependency] private IDependencyCollection _dependencies = default!;
     [Dependency] private MapLoaderSystem _mapLoader = default!;
@@ -90,34 +99,56 @@ public sealed partial class EntityClonerSystem : EntitySystem
     }
 
     /// <summary>
-    /// Запрещено ли клонировать сущность: карты, сетки и сущности с разумом (игроки/мобы).
-    /// Проверяются также все вложенные потомки, которые сериализуются вместе с целью.
+    /// Запрещено ли клонировать сущность: карты, сетки, сущности с разумом (игроки/мобы),
+    /// а также графы, превышающие <see cref="MaxCloneEntities"/> или <see cref="MaxCloneDepth"/>.
+    /// Проверяются также все вложенные Transform-потомки, которые сериализуются вместе с целью.
     /// </summary>
     public bool IsCloneRestricted(EntityUid target)
     {
-        var pending = new Stack<EntityUid>();
-        pending.Push(target);
+        return !TryCollectCloneGraph(target, out _);
+    }
+
+    /// <summary>
+    /// Собирает разрешённый к клонированию граф (цель и её Transform-потомки),
+    /// проверяя запрещённые компоненты и лимиты глубины/числа сущностей.
+    /// </summary>
+    private bool TryCollectCloneGraph(EntityUid target, out HashSet<EntityUid> entities)
+    {
+        entities = new HashSet<EntityUid>();
+        var pending = new Stack<(EntityUid Uid, int Depth)>();
+        pending.Push((target, 0));
 
         while (pending.Count > 0)
         {
-            var uid = pending.Pop();
+            var (uid, depth) = pending.Pop();
+
+            if (depth > MaxCloneDepth || entities.Count >= MaxCloneEntities)
+                return false;
 
             if (HasComp<MapComponent>(uid)
                 || HasComp<MapGridComponent>(uid)
                 || HasComp<MindContainerComponent>(uid))
             {
-                return true;
+                return false;
             }
+
+            if (!entities.Add(uid))
+                continue;
 
             if (!TryComp(uid, out TransformComponent? xform))
                 continue;
 
             using var children = xform.ChildEnumerator;
             while (children.MoveNext(out var child))
-                pending.Push(child);
+            {
+                if (depth + 1 > MaxCloneDepth || entities.Count + pending.Count >= MaxCloneEntities)
+                    return false;
+
+                pending.Push((child, depth + 1));
+            }
         }
 
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -127,15 +158,24 @@ public sealed partial class EntityClonerSystem : EntitySystem
     {
         clone = EntityUid.Invalid;
 
+        if (!TryCollectCloneGraph(target, out var allowedEntities))
+        {
+            Log.Warning($"EntityCloner: {ToPrettyString(target)} превышает лимиты клонирования или содержит запрещённые сущности");
+            return false;
+        }
+
         string yaml;
         try
         {
             // Используем EntitySerializer напрямую, а не MapLoaderSystem.TrySaveEntity:
             // тот поднимает глобальный BeforeSerializationEvent для всей карты цели,
             // из-за чего срабатывают хуки сохранения карты и меняют посторонние сущности.
+            // MissingEntityBehaviour.Ignore не даёт автоматически включить в граф внешние
+            // сущности (например, MindBase в null-space): такие ссылки сохраняются как invalid.
             var options = SerializationOptions.Default with
             {
                 Category = FileCategory.Entity,
+                MissingEntityBehaviour = MissingEntityBehaviour.Ignore,
             };
 
             var serializer = new EntitySerializer(_dependencies, options);
@@ -146,12 +186,35 @@ public sealed partial class EntityClonerSystem : EntitySystem
                 return false;
             }
 
+            // Проверяем фактический набор сериализованных сущностей до загрузки:
+            // в него не должно попасть ничего вне проверенного Transform-поддерева цели.
+            if (serializer.EntityData.Count == 0 || serializer.EntityData.Count > MaxCloneEntities)
+            {
+                Log.Warning($"EntityCloner: недопустимое число сущностей ({serializer.EntityData.Count}) при клонировании {ToPrettyString(target)}");
+                return false;
+            }
+
+            foreach (var (uid, _) in serializer.EntityData.Values)
+            {
+                if (!allowedEntities.Contains(uid))
+                {
+                    Log.Warning($"EntityCloner: в граф клона {ToPrettyString(target)} попала неразрешённая сущность {ToPrettyString(uid)}");
+                    return false;
+                }
+            }
+
             var data = serializer.Write();
             var document = new YamlDocument(data.ToYaml());
             var stream = new YamlStream { document };
             using var writer = new StringWriter(CultureInfo.InvariantCulture);
             stream.Save(new YamlMappingFix(new Emitter(writer)), false);
             yaml = writer.ToString();
+
+            if (yaml.Length > MaxCloneYamlChars)
+            {
+                Log.Warning($"EntityCloner: YAML клона {ToPrettyString(target)} превышает лимит ({yaml.Length} > {MaxCloneYamlChars})");
+                return false;
+            }
         }
         catch (Exception e)
         {

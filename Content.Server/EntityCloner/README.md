@@ -6,7 +6,7 @@
 
 При использовании на другом предмете создаёт его полную копию с новым `EntityUid`. Повторное использование ограничено компонентом `UseDelay` (в прототипе 1 секунда): система проверяет задержку и запускает её через `UseDelaySystem` после успешного клонирования.
 
-Клонирование идёт через встроенную сериализацию сущности RobustToolbox: цель вместе с дочерними сущностями (содержимым контейнеров) сохраняется в YAML в памяти через `EntitySerializer` напрямую (без `MapLoaderSystem.TrySaveEntity`, который поднимает глобальный `BeforeSerializationEvent` для всей карты и запускает хуки сохранения карты) и загружается как новая сущность через `MapLoaderSystem.TryLoadEntity`. Поэтому переносятся сериализуемые компоненты, включая добавленные в рантайме (например, через VV), и изменённые поля с `[DataField]`. Компоненты, исключённые из YAML через `[UnsavedComponent]` (например, `SoftCritSlowdownSuppressedComponent`), не сохраняются и в копию не попадают.
+Клонирование идёт через встроенную сериализацию сущности RobustToolbox: цель вместе с дочерними сущностями (содержимым контейнеров) сохраняется в YAML в памяти через `EntitySerializer` напрямую (без `MapLoaderSystem.TrySaveEntity`, который поднимает глобальный `BeforeSerializationEvent` для всей карты и запускает хуки сохранения карты) и загружается как новая сущность через `MapLoaderSystem.TryLoadEntity`. Используется `MissingEntityBehaviour.Ignore`: внешние ссылки на сущности вне дерева цели сохраняются как `invalid` и не подтягивают в граф сущности из null-space (например, `MindBase`); перед загрузкой фактический набор `serializer.EntityData` сверяется с проверенным Transform-поддеревом цели. Поэтому переносятся сериализуемые компоненты, включая добавленные в рантайме (например, через VV), и изменённые поля с `[DataField]`. Компоненты, исключённые из YAML через `[UnsavedComponent]` (например, `SoftCritSlowdownSuppressedComponent`), не сохраняются и в копию не попадают.
 
 ## Важно
 
@@ -27,7 +27,7 @@
 
 Файлы уже лежат в форке по нужным путям — достаточно пересобрать сервер. Клиентскую часть менять не нужно: клиент игнорирует неизвестный ему серверный компонент `EntityCloner`.
 
-API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietToolbox`, коммит сабмодуля `ac81628b9be0f6656d3abb6f744ebf391bfff059`, 28.12.2026): используются `EntitySerializer` (`SerializeEntityRecursive`, `Write`) с записью YAML через `YamlDocument`/`YamlStream`/`YamlMappingFix`, `MapLoaderSystem.TryLoadEntity`, `SharedTransformSystem.GetMoverCoordinates` / `SetCoordinates` (в команде — через `IEntityManager.System<SharedTransformSystem>()`), `UseDelaySystem.IsDelayed` / `TryResetDelay`, `IAdminManager.HasAdminFlag`, `TransformComponent.ChildEnumerator`, `AdminCommand(AdminFlags.Spawn)`, поле `suffix` у `EntityPrototype`.
+API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietToolbox`, коммит сабмодуля `ac81628b9be0f6656d3abb6f744ebf391bfff059`, 28.12.2026): используются `EntitySerializer` (`SerializeEntityRecursive`, `Write`, `EntityData`) с `MissingEntityBehaviour.Ignore` и записью YAML через `YamlDocument`/`YamlStream`/`YamlMappingFix`, `MapLoaderSystem.TryLoadEntity`, `SharedTransformSystem.GetMoverCoordinates` / `SetCoordinates` (в команде — через `IEntityManager.System<SharedTransformSystem>()`), `UseDelaySystem.IsDelayed` / `TryResetDelay`, `IAdminManager.HasAdminFlag`, `TransformComponent.ChildEnumerator`, `AdminCommand(AdminFlags.Spawn)`, поле `suffix` у `EntityPrototype`.
 
 ## Локализация
 
@@ -67,7 +67,9 @@ API сверен с `ArcaneSS14/arcane-new` (движок `Trauma-Station/QuietT
 ## Ограничения
 
 - Не клонируются карты, сетки и сущности с `MindContainerComponent` (игроки/мобы). Проверка рекурсивная: контейнеры (шкафы, ящики) с такими сущностями внутри тоже клонировать нельзя, так как `EntitySerializer.SerializeEntityRecursive` сохраняет всё дерево дочерних сущностей.
+- Лимиты графа: не более 256 сущностей (цель и её Transform-потомки), глубина вложенности не более 32 уровней (корень — уровень 0), размер YAML не более 1 МиБ (1 048 576 символов). При превышении клонирование отклоняется; лимиты применяются и к предмету, и к команде `cloneitem`.
+- Внешние ссылки на сущности вне дерева цели при сериализации заменяются на `invalid` и не подтягивают эти сущности в клон (`MissingEntityBehaviour.Ignore`); после сериализации проверяется, что `serializer.EntityData` содержит только сущности из проверенного поддерева.
 - Неудачная загрузка клона перехватывается в `TryClone` и возвращает `false`; загрузчик при ошибках сам удаляет частично созданные сущности.
-- Не переносятся компоненты с `[UnsavedComponent]`, поля, не участвующие в сериализации (обычные приватные поля без `[DataField]`), и ссылки на внешние сущности (сети, провода и т.п.) — как при сохранении карты.
+- Не переносятся компоненты с `[UnsavedComponent]` и поля, не участвующие в сериализации (обычные приватные поля без `[DataField]`).
 - Клон всегда получает новый `EntityUid`; prototype-ID остаётся как у оригинала.
 - Спрайт `hand_labeler.rsi` — временная заглушка; для своего спрайта добавьте `.rsi` в `Resources/Textures` и поменяйте `Sprite`/`Item`.
