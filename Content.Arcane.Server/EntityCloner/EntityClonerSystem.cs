@@ -51,6 +51,7 @@ public sealed partial class EntityClonerSystem : EntitySystem
     [Dependency] private MapLoaderSystem _mapLoader = default!;
     [Dependency] private NameIdentifierSystem _nameIdentifiers = default!;
     [Dependency] private NameModifierSystem _nameModifiers = default!;
+    [Dependency] private NetworkConfiguratorSystem _networkConfigurators = default!;
     [Dependency] private PdaMessengerCartridgeSystem _pdaMessenger = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
@@ -262,16 +263,14 @@ public sealed partial class EntityClonerSystem : EntitySystem
     /// </summary>
     private void ReinitializeCloneRegistrations(EntityUid root)
     {
+        var entities = new List<EntityUid>();
         var pending = new Stack<EntityUid>();
         pending.Push(root);
 
         while (pending.Count > 0)
         {
             var uid = pending.Pop();
-
-            ReinitializeClonedDeviceNetwork(uid);
-            ReinitializeClonedNameIdentifier(uid);
-            ReinitializeClonedPdaMessengerId(uid);
+            entities.Add(uid);
 
             if (!TryComp(uid, out TransformComponent? xform))
                 continue;
@@ -279,6 +278,20 @@ public sealed partial class EntityClonerSystem : EntitySystem
             using var children = xform.ChildEnumerator;
             while (children.MoveNext(out var child))
                 pending.Push(child);
+        }
+
+        // Сначала выдаём новые адреса всем устройствам клона: конфигураторы могут ссылаться
+        // на устройства, которые обходятся позже них.
+        foreach (var uid in entities)
+            ReinitializeClonedDeviceNetwork(uid);
+
+        foreach (var uid in entities)
+            ReinitializeClonedNetworkConfigurator(uid);
+
+        foreach (var uid in entities)
+        {
+            ReinitializeClonedNameIdentifier(uid);
+            ReinitializeClonedPdaMessengerId(uid);
         }
     }
 
@@ -314,6 +327,17 @@ public sealed partial class EntityClonerSystem : EntitySystem
         // Повторяем только сетевую часть OnMapInit из DeviceNetworkSystem.
         if (device.AutoConnect)
             _deviceNetwork.ConnectDevice((uid, device));
+    }
+
+    /// <summary>
+    /// В сохранённых устройствах конфигуратора строковые ключи — это адреса устройств.
+    /// После выдачи клону новых адресов пересобираем ключи внутренних устройств,
+    /// чтобы не оставались адреса оригинала и не возникало конфликтов при добавлении устройств.
+    /// </summary>
+    private void ReinitializeClonedNetworkConfigurator(EntityUid uid)
+    {
+        if (TryComp<NetworkConfiguratorComponent>(uid, out var configurator))
+            _networkConfigurators.RefreshSavedDeviceAddresses((uid, configurator));
     }
 
     /// <summary>
