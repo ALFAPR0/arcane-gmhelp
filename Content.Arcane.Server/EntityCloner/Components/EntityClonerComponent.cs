@@ -1,7 +1,7 @@
 using Robust.Shared.GameObjects;
 using Robust.Shared.Serialization.Manager.Attributes;
 
-namespace Content.Server.EntityCloner.Components;
+namespace Content.Arcane.Server.EntityCloner.Components;
 
 /// <summary>
 /// Предмет-копир: при использовании на другом предмете создаёт его полную копию.

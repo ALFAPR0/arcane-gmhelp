@@ -3,7 +3,7 @@ using Content.Shared.Administration;
 using Robust.Shared.Console;
 using Robust.Shared.GameObjects;
 
-namespace Content.Server.EntityCloner;
+namespace Content.Arcane.Server.EntityCloner;
 
 /// <summary>
 /// Админ-команда: клонирует сущность по UID рядом с персонажем.
